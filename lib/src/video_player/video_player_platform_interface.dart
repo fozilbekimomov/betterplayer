@@ -435,6 +435,9 @@ enum VideoEventType {
   /// The video has been initialized.
   initialized,
 
+  /// The displayed video size changed (another rendition, Android only).
+  videoSizeChanged,
+
   /// The playback has ended.
   completed,
 

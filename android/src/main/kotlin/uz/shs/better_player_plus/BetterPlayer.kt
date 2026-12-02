@@ -42,6 +42,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.DataSource
@@ -68,6 +69,8 @@ import androidx.media3.exoplayer.source.ClippingMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
+import kotlin.math.roundToInt
 import java.io.File
 import java.lang.Exception
 import java.lang.IllegalStateException
@@ -118,6 +121,14 @@ internal class BetterPlayer(
             .setRenderersFactory(renderersFactory)
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
+            // The default estimate comes from a per-country table and is very low for some
+            // regions (about 0.5 Mbit/s on 4G), so HLS starts on the lowest rendition and the
+            // picture stays blocky until the ABR catches up.
+            .setBandwidthMeter(
+                DefaultBandwidthMeter.Builder(context)
+                    .setInitialBitrateEstimate(INITIAL_BITRATE_ESTIMATE)
+                    .build()
+            )
             .build()
         workManager = WorkManager.getInstance(context)
         workerObserverMap = HashMap()
@@ -510,6 +521,26 @@ internal class BetterPlayer(
                 eventSink.error("VideoError", "Video player had error $error", "")
             }
 
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                // ABR may switch to a rendition with another size or pixel aspect ratio;
+                // without this event Dart keeps the size from `initialized`.
+                if (!isInitialized || videoSize.width == 0 || videoSize.height == 0) return
+                var width = displayWidth(videoSize.width, videoSize.pixelWidthHeightRatio)
+                var height = videoSize.height
+                val rotationDegrees = exoPlayer?.videoFormat?.rotationDegrees ?: 0
+                if (rotationDegrees == 90 || rotationDegrees == 270) {
+                    val swap = width
+                    width = height
+                    height = swap
+                }
+                val event: MutableMap<String, Any?> = HashMap()
+                event["event"] = "videoSizeChanged"
+                event["key"] = key
+                event["width"] = width
+                event["height"] = height
+                eventSink.success(event)
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 // Catches play/pause state changes triggered natively (e.g. the
                 // media notification's PlayerNotificationManager controls the
@@ -615,7 +646,9 @@ internal class BetterPlayer(
             event["duration"] = getDuration()
             exoPlayer?.let { player ->
                 player.videoFormat?.let { videoFormat ->
-                    var width = videoFormat.width
+                    // Anamorphic streams (e.g. 900x720 with SAR 64:45) must be shown at their
+                    // display aspect ratio, not at the stored pixel size.
+                    var width = displayWidth(videoFormat.width, videoFormat.pixelWidthHeightRatio)
                     var height = videoFormat.height
                     val rotationDegrees = videoFormat.rotationDegrees
                     // Switch the width/height if video was taken in portrait mode
@@ -636,6 +669,13 @@ internal class BetterPlayer(
     }
 
     private fun getDuration(): Long = exoPlayer?.duration ?: 0L
+
+    private fun displayWidth(width: Int, pixelWidthHeightRatio: Float): Int =
+        if (pixelWidthHeightRatio > 0f && pixelWidthHeightRatio != 1f) {
+            (width * pixelWidthHeightRatio).roundToInt()
+        } else {
+            width
+        }
 
     /**
      * Create media session which will be used in notifications, pip mode.
@@ -801,6 +841,8 @@ internal class BetterPlayer(
 
     companion object {
         private const val TAG = "BetterPlayer"
+        // 5 Mbit/s: with the default 0.7 bandwidth fraction ABR starts on a ~3 Mbit/s rendition.
+        private const val INITIAL_BITRATE_ESTIMATE = 5_000_000L
         private const val FORMAT_SS = "ss"
         private const val FORMAT_DASH = "dash"
         private const val FORMAT_HLS = "hls"

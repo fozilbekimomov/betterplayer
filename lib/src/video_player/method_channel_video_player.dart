@@ -246,6 +246,14 @@ class MethodChannelVideoPlayer extends VideoPlayerPlatform {
               size: size,
               rotationCorrection: map['rotationCorrection'] as int? ?? 0,
             );
+          case 'videoSizeChanged':
+            final num? width = map['width'] as num?;
+            final num? height = map['height'] as num?;
+            return VideoEvent(
+              eventType: VideoEventType.videoSizeChanged,
+              key: key,
+              size: Size(width?.toDouble() ?? 0, height?.toDouble() ?? 0),
+            );
           case 'completed':
             return VideoEvent(eventType: VideoEventType.completed, key: key);
           case 'bufferingUpdate':

@@ -1,3 +1,11 @@
+## 2.0.1+uzd.1 (UZD fork)
+
+**Android**
+
+* Video size honours the pixel aspect ratio of the stream: anamorphic renditions (for example 900x720 with SAR 64:45) are reported at their display size, 1125x720, instead of 5:4
+* New `videoSizeChanged` event: the reported size follows ABR switches to a rendition with another size or pixel aspect ratio
+* Initial bandwidth estimate of 5 Mbit/s instead of the per-country default (about 0.5 Mbit/s on 4G for some regions), so HLS no longer starts on the lowest rendition
+
 ## 2.0.1
 
 **Fixes**

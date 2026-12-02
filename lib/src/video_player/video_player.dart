@@ -228,6 +228,11 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
           );
           _initializingCompleter.complete(null);
           _applyPlayPause();
+        case VideoEventType.videoSizeChanged:
+          final Size? size = event.size;
+          if (size != null && size.width > 0 && size.height > 0) {
+            value = value.copyWith(size: size);
+          }
         case VideoEventType.completed:
           value = value.copyWith(isPlaying: false, position: value.duration);
           _timer?.cancel();
