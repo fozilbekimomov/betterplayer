@@ -733,6 +733,21 @@ internal class BetterPlayer(
                         continue
                     }
                     val trackGroupArray = mappedTrackInfo.getTrackGroups(rendererIndex)
+                    // Match by label across all groups first. In HLS where the
+                    // variants carry muxed audio as well as EXT-X-MEDIA
+                    // renditions, ExoPlayer lists an unlabeled muxed group
+                    // first, so the Dart-side index points one group too early
+                    // and the index-based fallbacks below picked the wrong
+                    // rendition ("eng a2" played "rus a1").
+                    for (groupIndex in 0 until trackGroupArray.length) {
+                        val group = trackGroupArray[groupIndex]
+                        for (groupElementIndex in 0 until group.length) {
+                            if (name == group.getFormat(groupElementIndex).label) {
+                                setAudioTrack(rendererIndex, groupIndex, groupElementIndex)
+                                return
+                            }
+                        }
+                    }
                     var hasElementWithoutLabel = false
                     var hasStrangeAudioTrack = false
                     for (groupIndex in 0 until trackGroupArray.length) {
